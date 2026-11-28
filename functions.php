@@ -6,6 +6,7 @@
  */
 
 require_once get_template_directory() . '/inc/updater.php';
+require_once get_template_directory() . '/inc/site-code.php';
 
 /**
  * Theme setup: Beaver Themer support and core WordPress features.
