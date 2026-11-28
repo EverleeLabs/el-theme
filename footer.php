@@ -1,10 +1,10 @@
-    <?php
-    /**
-     * Hook: el_theme_before_footer
-     * Allows Beaver Themer parts to be inserted before the footer
-     */
-    do_action( 'el_theme_before_footer' );
-    ?>
+<?php
+/**
+ * Hook: el_theme_before_footer
+ * Allows Beaver Themer parts to be inserted before the footer
+ */
+do_action( 'el_theme_before_footer' );
+?>
 
     <div class="site-footer">
         <?php

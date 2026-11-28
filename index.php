@@ -54,7 +54,10 @@ get_header();
                     </header>
                 <?php endif; ?>
 
-                <?php while ( have_posts() ) : the_post(); ?>
+                <?php
+                while ( have_posts() ) :
+                    the_post();
+                    ?>
                     <article id="post-<?php the_ID(); ?>" <?php post_class( is_singular() ? '' : 'el-archive-item' ); ?>>
                         <header class="entry-header<?php echo is_singular() ? ' el-title-area' : ''; ?>">
                             <?php if ( is_singular() ) : ?>
@@ -81,10 +84,12 @@ get_header();
                                 <?php
                                 the_content();
 
-                                wp_link_pages( array(
-                                    'before' => '<nav class="page-links" aria-label="' . esc_attr__( 'Page', 'el-theme' ) . '">' . esc_html__( 'Pages:', 'el-theme' ),
-                                    'after'  => '</nav>',
-                                ) );
+                                wp_link_pages(
+                                    array(
+                                        'before' => '<nav class="page-links" aria-label="' . esc_attr__( 'Page', 'el-theme' ) . '">' . esc_html__( 'Pages:', 'el-theme' ),
+                                        'after'  => '</nav>',
+                                    )
+                                );
                                 ?>
                             </div>
                         <?php else : ?>

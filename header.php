@@ -40,4 +40,3 @@
      */
     do_action( 'el_theme_after_header' );
     ?>
-

@@ -25,23 +25,28 @@ function el_theme_header_footer_support() {
     add_theme_support( 'post-thumbnails' );
 
     // Add HTML5 markup support
-    add_theme_support( 'html5', array(
-        'search-form',
-        'comment-form',
-        'comment-list',
-        'gallery',
-        'caption',
-        'style',
-        'script',
-    ) );
+    add_theme_support(
+        'html5',
+        array(
+            'search-form',
+            'comment-form',
+            'comment-list',
+            'gallery',
+            'caption',
+            'style',
+            'script',
+        )
+    );
 
     // Add support for automatic feed links
     add_theme_support( 'automatic-feed-links' );
 
     // Register navigation menus
-    register_nav_menus( array(
-        'primary' => __( 'Primary Menu', 'el-theme' ),
-    ) );
+    register_nav_menus(
+        array(
+            'primary' => __( 'Primary Menu', 'el-theme' ),
+        )
+    );
 
     // Remove block patterns support
     remove_theme_support( 'core-block-patterns' );
@@ -171,12 +176,14 @@ function el_theme_default_header() {
         <?php if ( has_nav_menu( 'primary' ) ) : ?>
             <nav class="el-primary-nav" aria-label="<?php esc_attr_e( 'Primary', 'el-theme' ); ?>">
                 <?php
-                wp_nav_menu( array(
-                    'theme_location' => 'primary',
-                    'container'      => false,
-                    'menu_class'     => 'el-menu',
-                    'fallback_cb'    => false,
-                ) );
+                wp_nav_menu(
+                    array(
+                        'theme_location' => 'primary',
+                        'container'      => '',
+                        'menu_class'     => 'el-menu',
+                        'fallback_cb'    => false,
+                    )
+                );
                 ?>
             </nav>
         <?php endif; ?>
@@ -227,21 +234,21 @@ function el_theme_register_part_hooks() {
             'hooks' => array(
                 'el_theme_before_header' => 'Before Header',
                 'el_theme_after_header'  => 'After Header',
-            )
+            ),
         ),
         array(
             'label' => 'Content',
             'hooks' => array(
                 'el_theme_before_content' => 'Before Content',
                 'el_theme_after_content'  => 'After Content',
-            )
+            ),
         ),
         array(
             'label' => 'Footer',
             'hooks' => array(
                 'el_theme_before_footer' => 'Before Footer',
                 'el_theme_after_footer'  => 'After Footer',
-            )
-        )
+            ),
+        ),
     );
 }
