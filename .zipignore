@@ -1,3 +1,10 @@
 # Paths left out of the release zip (see .github/workflows/create-release-zip.yml)
 .claude
 .zipignore
+.gitignore
+composer.json
+composer.lock
+phpcs.xml.dist
+phpstan.neon.dist
+tests
+vendor

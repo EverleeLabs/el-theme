@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<ruleset name="el-theme">
+	<description>Coding standards for the Everlee Labs Base Theme.</description>
+
+	<file>.</file>
+	<exclude-pattern>/vendor/*</exclude-pattern>
+	<exclude-pattern>/node_modules/*</exclude-pattern>
+
+	<arg name="extensions" value="php"/>
+	<arg name="colors"/>
+	<arg name="basepath" value="."/>
+	<arg value="sp"/>
+
+	<!-- The theme's minimum PHP (style.css "Requires PHP") and up. -->
+	<config name="testVersion" value="7.4-"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<!-- The theme's minimum WordPress (style.css "Requires at least"). -->
+	<config name="minimum_wp_version" value="6.1"/>
+
+	<!--
+		WordPress-Extra: WordPress-Core plus best practices, without the
+		docblock rules in WordPress-Docs.  The theme indents with four spaces
+		rather than tabs, so the tab rule is off and the space indent is
+		checked instead.
+	-->
+	<rule ref="WordPress-Extra">
+		<exclude name="Generic.WhiteSpace.DisallowSpaceIndent"/>
+	</rule>
+	<rule ref="Generic.WhiteSpace.DisallowTabIndent"/>
+	<rule ref="Generic.WhiteSpace.ScopeIndent">
+		<properties>
+			<property name="indent" value="4"/>
+			<property name="tabIndent" value="false"/>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="el-theme"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="el_theme"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>

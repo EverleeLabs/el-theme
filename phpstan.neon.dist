@@ -1,0 +1,18 @@
+# Static analysis for the theme.  WordPress functions come from
+# szepeviktor/phpstan-wordpress; the Beaver Builder classes the theme calls
+# are stubbed in tests/phpstan.
+parameters:
+    level: 5
+    # The theme's minimum PHP (style.css "Requires PHP") up to the newest.
+    phpVersion:
+        min: 70400
+        max: 80599
+    paths:
+        - functions.php
+        - header.php
+        - footer.php
+        - index.php
+        - themer-content.php
+        - inc
+    scanFiles:
+        - tests/phpstan/beaver-builder-stubs.php
