@@ -123,3 +123,44 @@ jobs:
           DB_HOST: 127.0.0.1:3306
           DB_USER: root
           DB_PASS: root
+
+  # One check for branch protection to require, so adding or renaming a job
+  # above doesn't mean changing the repo settings.  It also labels the PR
+  # "checks failing" while anything above fails, and removes the label once
+  # everything passes.
+  all-checks:
+    name: All checks passed
+    if: ${{ always() }}
+    needs: [syntax, coding-standards, static-analysis, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      LABEL: checks failing
+      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+    steps:
+      # PRs from forks get a read-only token, so they go unlabeled.  The
+      # failing check still blocks the merge.
+      - name: Update the "checks failing" label
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        run: |
+          has_label="$(gh pr view "$PR" --json labels --jq "any(.labels[]; .name == \"$LABEL\")")"
+          if [ "$FAILED" = "true" ]; then
+            gh label create "$LABEL" --color d73a4a --description "A required check failed, so this can't be merged yet" 2>/dev/null || true
+            [ "$has_label" = "true" ] || gh pr edit "$PR" --add-label "$LABEL"
+          elif [ "$has_label" = "true" ]; then
+            gh pr edit "$PR" --remove-label "$LABEL"
+          fi
+
+      - name: Result
+        run: |
+          echo "syntax: ${{ needs.syntax.result }}"
+          echo "coding-standards: ${{ needs.coding-standards.result }}"
+          echo "static-analysis: ${{ needs.static-analysis.result }}"
+          echo "smoke: ${{ needs.smoke.result }}"
+          [ "$FAILED" != "true" ]
