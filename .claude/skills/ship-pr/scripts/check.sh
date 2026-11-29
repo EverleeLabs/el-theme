@@ -4,13 +4,14 @@
 # affect the result.
 #
 #   1. Syntax-checks every PHP file in HEAD with `php -l`.
-#   2. Compares the style.css Version at HEAD with the commit the branch
+#   2. Runs PHPCS (WordPress-Extra and PHPCompatibilityWP) and PHPStan on a
+#      clean checkout of HEAD, as the Checks workflow does.
+#   3. Compares the style.css Version at HEAD with the commit the branch
 #      started from, since each PR here ships as a release.
 #
-# The theme has no tests, no linter config and no build step, so that's all
-# there is to run.  `php -l` uses the local PHP, which is newer than the
-# theme's minimum (style.css "Requires PHP"), so syntax that minimum doesn't
-# support still passes here.
+# `php -l` uses the local PHP only.  The Checks workflow on the PR also lints
+# on every PHP version from the theme's minimum up, and runs
+# tests/smoke-test.sh against real WordPress installs.
 #
 # Usage:  check.sh [base-branch]      (default: main)
 # Exit:   0 all clear (notes may be printed), 1 problems printed,
@@ -58,6 +59,47 @@ else
 fi
 echo
 
+# PHPCS and PHPStan, the same as the Checks workflow runs, on a clean checkout
+# of HEAD.  The theme passes both cleanly, so any problem counts.
+if git cat-file -e HEAD:phpcs.xml.dist 2>/dev/null; then
+  if [ ! -x "$root/vendor/bin/phpcs" ] || [ ! -x "$root/vendor/bin/phpstan" ]; then
+    echo "Installing the dev tools (composer install)..."
+    (cd "$root" && composer install --no-interaction --no-progress -q) >/dev/null 2>&1 \
+      || fail "composer install failed - run it by hand to see why"
+  fi
+
+  tmp="$(mktemp -d)"
+  cleanup() {
+    git -C "$root" worktree remove --force "$tmp/head" >/dev/null 2>&1
+    rm -rf "$tmp"
+  }
+  trap cleanup EXIT
+  git worktree add -q --detach "$tmp/head" HEAD || fail "couldn't check out HEAD"
+  # HEAD's own tools if it changed composer.lock, otherwise this checkout's.
+  if git diff --quiet "$fork" HEAD -- composer.lock 2>/dev/null; then
+    ln -s "$root/vendor" "$tmp/head/vendor"
+  else
+    (cd "$tmp/head" && composer install --no-interaction --no-progress -q) >/dev/null 2>&1 \
+      || fail "composer install failed for HEAD's composer.lock"
+  fi
+
+  (cd "$tmp/head" && vendor/bin/phpcs -q --no-colors --report=full) > "$tmp/phpcs.txt" 2>"$tmp/phpcs.err"
+  case $? in
+    0) echo "PHPCS: no problems." ;;
+    1|2) problems=1; echo "PHPCS problems:"; grep -v '^$' "$tmp/phpcs.txt" | sed "s|/private$tmp/head/||; s|$tmp/head/||" ;;
+    *) cat "$tmp/phpcs.txt" "$tmp/phpcs.err" >&2; fail "phpcs failed" ;;
+  esac
+  echo
+
+  (cd "$tmp/head" && vendor/bin/phpstan analyse --no-progress --memory-limit=1G --error-format=raw) > "$tmp/phpstan.txt" 2>"$tmp/phpstan.err"
+  case $? in
+    0) echo "PHPStan: no errors." ;;
+    1) problems=1; echo "PHPStan errors:"; grep -E '\.php:' "$tmp/phpstan.txt" | sed "s|/private$tmp/head/||; s|$tmp/head/||" ;;
+    *) cat "$tmp/phpstan.txt" "$tmp/phpstan.err" >&2; fail "phpstan failed" ;;
+  esac
+  echo
+fi
+
 version() { git show "$1:style.css" 2>/dev/null | grep -m1 -E '^Version:' | awk '{print $2}' | tr -d '\r'; }
 v_base="$(version "$fork")"
 v_head="$(version HEAD)"
@@ -73,6 +115,6 @@ else
 fi
 
 min_php="$(git show HEAD:style.css | grep -m1 -E '^Requires PHP:' | awk '{print $3}' | tr -d '\r')"
-[ -n "$min_php" ] && echo "Not checked: whether the code runs on PHP $min_php, the theme's minimum."
+[ -n "$min_php" ] && echo "Not checked here: PHP $min_php syntax and the WordPress smoke test.  The Checks workflow runs both on the PR."
 
 exit "$problems"
