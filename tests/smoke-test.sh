@@ -222,7 +222,8 @@ fetch edit-page "/wp-admin/post.php?post=$page_id&action=edit" 200 "$cookies"
 known_core=(
     # Older WordPress opens the Customizer's widget templates even when the
     # theme registers no widget areas, and reads the missing panel's title.
-    'Attempt to read property "title" on null in .*/wordpress/wp-includes/class-wp-customize-widgets\.php'
+    # PHP 8 calls it a warning, PHP 7.4 a notice.
+    "(Attempt to read property \"title\" on null|Trying to get property 'title' of non-object) in .*/wordpress/wp-includes/class-wp-customize-widgets\\.php"
 )
 echo "PHP error log:"
 if [ -s "$LOG" ]; then
