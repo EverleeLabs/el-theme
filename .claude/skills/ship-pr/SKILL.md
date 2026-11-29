@@ -66,7 +66,7 @@ Check each finding against the code and against what the change is for.  The rev
 - **Wrong, or the intended behavior:** leave it, and note why.
 - **Needs the user's call** (a behavior change, a stored-option change, a tradeoff): stop after the review, list it, and ask.  Say the commits are local and nothing was pushed.
 
-While you're in the diff, look for PHP the theme's minimum can't run (`Requires PHP:` in `style.css`, 7.4 at the time of writing): `match`, `?->`, named arguments, union types, constructor property promotion, enums, `readonly`, `str_contains()` and friends.  The check below runs on a newer PHP and won't catch them.
+While you're in the diff, look for PHP the theme's minimum can't run (`Requires PHP:` in `style.css`, 7.4 at the time of writing): `match`, `?->`, named arguments, union types, constructor property promotion, enums, `readonly`.  The local check runs on a newer PHP; the Checks workflow lints on 7.4 too, but only after the push.
 
 Keep fixes inside the files this change touches.  Don't touch `.github/`, `CLAUDE.md`, `.claude/`, `.env*` or anything holding secrets unless the change itself is there.
 
@@ -78,15 +78,17 @@ Fold the fixes into the commits: with one unpushed commit, stage the fixed files
 .claude/skills/ship-pr/scripts/check.sh
 ```
 
-It reads the files from HEAD, so only what's committed counts and the rest of the tree can't skew it.  The theme has no tests, linter or build, so it does two things: syntax-checks every PHP file with `php -l`, and compares the `style.css` Version with the commit the branch started from.
+It checks HEAD, so only what's committed counts and the rest of the tree can't skew it.  It syntax-checks every PHP file with `php -l`, runs PHPCS (`phpcs.xml.dist`: WordPress-Extra, the theme's text domain and prefix, and PHPCompatibilityWP for PHP 7.4 and up) and PHPStan (`phpstan.neon.dist`), and compares the `style.css` Version with the commit the branch started from.  The theme passes PHPCS and PHPStan cleanly, so any problem they report is the change's.  It runs `composer install` first if `vendor/` is missing.
 
 - **Exit 0:** all clear.  If it notes the Version wasn't bumped and this is a new PR, go back to step 2.
-- **Exit 1:** PHP syntax errors, or the Version went down.  Fix them, fold the fix in as in step 3, and run it again.
-- **Exit 2:** the check itself broke (PHP missing, git trouble).  Report it and stop.
+- **Exit 1:** PHP syntax errors, PHPCS or PHPStan problems, or the Version went down.  Fix them (`vendor/bin/phpcbf` fixes most formatting), fold the fix in as in step 3, and run it again.  Don't silence a finding with a `phpcs:ignore` or `@phpstan-ignore` unless it's wrong, and then say why in the PR.
+- **Exit 2:** the check itself broke (PHP or composer missing, git trouble).  Report it and stop.
 
 If something won't pass and the fix isn't clear, stop and report what's failing.  Don't open a PR with red checks.
 
-A syntax check proves very little about a theme.  If there's a local WordPress site to try the change on, try it there - load the affected screens and pages, and check the PHP error log - and say in the PR what you tried.  If there isn't, say that plainly instead.
+After the push, the Checks workflow lints on every PHP version from 7.4 up and runs `tests/smoke-test.sh`, which installs WordPress (6.1 on PHP 7.4, latest on 7.4 and 8.5), activates the theme, and loads the front end and the admin screens it touches, failing on PHP errors or broken theme markup.  The smoke test can run locally too if there's a MySQL to point it at - see the top of the script.  If the change adds a screen or template, add it to the smoke test.
+
+None of that has Beaver Builder or Themer installed, so anything that only runs with them is untested until someone tries it.  If there's a local WordPress site to try the change on, try it there - load the affected screens and pages, and check the PHP error log - and say in the PR what you tried.  If there isn't, say that plainly instead.
 
 ## 5. Push and open the PR
 
@@ -104,7 +106,7 @@ The title is the version and the change in plain words: `v1.3.0: Site Code scree
 
 - A **Summary** section: bullets on what changed, especially behavior changes on the front end or in the admin.
 - A **Notes for review** section, when there's something to say: security reasoning, anything the review flagged that was left on purpose, open questions.
-- A **Testing** section: the syntax check result, and what was tried on a local site and how (WordPress and PHP version, Beaver Builder/Themer active or not).  Then a "Not tested:" line for what wasn't.  If nothing was tried in a browser, say so plainly.
+- A **Testing** section: the check results (syntax, PHPCS, PHPStan, and the smoke test if you ran it), and what was tried on a local site and how (WordPress and PHP version, Beaver Builder/Themer active or not).  Then a "Not tested:" line for what wasn't.  If nothing was tried in a browser, say so plainly.
 - End with the attribution line the session tells you to use for pull requests, if any.
 
 On an existing PR, push the commits and, if the scope grew, update the body with `gh pr edit --body-file -`.
@@ -119,4 +121,4 @@ Tell the user, briefly:
 - What shipped, and any changed files you left alone because they weren't this session's.
 - What the review found, one line each: what was wrong and whether it was fixed or left (and why).
 - What the checks showed, and what was or wasn't tried on a site.
-- To type `/ship` if they want it watched for review comments and conflicts.  You can't start /ship or /steward yourself - they only run from a line the user types.  This repo runs no CI on pull requests (the one workflow builds the release zip when a release is published), so there's nothing else to wait for.
+- To type `/ship` if they want it watched for the Checks workflow, review comments and conflicts.  You can't start /ship or /steward yourself - they only run from a line the user types.  `gh pr checks` shows how the workflow is doing.

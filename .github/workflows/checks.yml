@@ -1,0 +1,166 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: PHP ${{ matrix.php }} syntax
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The theme's minimum (style.css "Requires PHP") up to the newest.
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+
+      - name: Lint PHP files
+        run: |
+          status=0
+          while IFS= read -r -d '' file; do
+            php -l -d display_errors=1 "$file" > /tmp/lint.txt 2>&1 || { cat /tmp/lint.txt; status=1; }
+          done < <(git ls-files -z '*.php')
+          [ "$status" -eq 0 ] && echo "No syntax errors on PHP ${{ matrix.php }}."
+          exit "$status"
+
+  coding-standards:
+    name: Coding standards and PHP compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: cs2pr
+
+      - uses: ramsey/composer-install@v3
+
+      # WordPress-Extra plus PHPCompatibilityWP for PHP 7.4 and up (phpcs.xml.dist).
+      - name: PHPCS
+        run: vendor/bin/phpcs -q --report-full --report-checkstyle=./phpcs-report.xml
+
+      - name: Annotate the PR
+        if: ${{ failure() }}
+        run: cs2pr ./phpcs-report.xml
+
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: none
+
+      - uses: ramsey/composer-install@v3
+
+      # PHPStan with WordPress's function signatures (phpstan.neon.dist).
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --error-format=github
+
+  smoke:
+    name: WordPress ${{ matrix.wp }} on PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The theme's minimums (style.css "Requires at least" and "Requires PHP").
+          - { wp: '6.1', php: '7.4' }
+          - { wp: 'latest', php: '7.4' }
+          - { wp: 'latest', php: '8.5' }
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli
+          coverage: none
+          tools: wp-cli
+
+      # Installs WordPress, activates the theme, and loads the front end and
+      # the admin screens it touches, failing on PHP errors or broken markup.
+      - name: Smoke test
+        run: tests/smoke-test.sh
+        env:
+          WP_VERSION: ${{ matrix.wp }}
+          DB_HOST: 127.0.0.1:3306
+          DB_USER: root
+          DB_PASS: root
+
+  # One check for branch protection to require, so adding or renaming a job
+  # above doesn't mean changing the repo settings.  It also labels the PR
+  # "checks failing" while anything above fails, and removes the label once
+  # everything passes.
+  all-checks:
+    name: All checks passed
+    if: ${{ always() }}
+    needs: [syntax, coding-standards, static-analysis, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      LABEL: checks failing
+      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+    steps:
+      # PRs from forks get a read-only token, so they go unlabeled.  The
+      # failing check still blocks the merge.
+      - name: Update the "checks failing" label
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        run: |
+          has_label="$(gh pr view "$PR" --json labels --jq "any(.labels[]; .name == \"$LABEL\")")"
+          if [ "$FAILED" = "true" ]; then
+            gh label create "$LABEL" --color d73a4a --description "A required check failed, so this can't be merged yet" 2>/dev/null || true
+            [ "$has_label" = "true" ] || gh pr edit "$PR" --add-label "$LABEL"
+          elif [ "$has_label" = "true" ]; then
+            gh pr edit "$PR" --remove-label "$LABEL"
+          fi
+
+      - name: Result
+        run: |
+          echo "syntax: ${{ needs.syntax.result }}"
+          echo "coding-standards: ${{ needs.coding-standards.result }}"
+          echo "static-analysis: ${{ needs.static-analysis.result }}"
+          echo "smoke: ${{ needs.smoke.result }}"
+          [ "$FAILED" != "true" ]

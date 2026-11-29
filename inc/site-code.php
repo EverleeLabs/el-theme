@@ -161,11 +161,14 @@ function el_theme_add_site_code_page() {
         'el_theme_render_site_code_page'
     );
 
-    add_action( 'admin_enqueue_scripts', function ( $hook_suffix ) use ( $hook ) {
-        if ( $hook_suffix === $hook ) {
-            el_theme_enqueue_site_code_editor();
+    add_action(
+        'admin_enqueue_scripts',
+        function ( $hook_suffix ) use ( $hook ) {
+            if ( $hook_suffix === $hook ) {
+                el_theme_enqueue_site_code_editor();
+            }
         }
-    } );
+    );
 }
 
 /**
