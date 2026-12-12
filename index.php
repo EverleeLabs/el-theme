@@ -59,25 +59,27 @@ get_header();
                     the_post();
                     ?>
                     <article id="post-<?php the_ID(); ?>" <?php post_class( is_singular() ? '' : 'el-archive-item' ); ?>>
-                        <header class="entry-header<?php echo is_singular() ? ' el-title-area' : ''; ?>">
-                            <?php if ( is_singular() ) : ?>
-                                <h1 class="entry-title el-page-title"><?php the_title(); ?></h1>
-                            <?php else : ?>
-                                <h2 class="entry-title"><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
-                            <?php endif; ?>
+                        <?php if ( ! el_theme_hide_page_title() ) : ?>
+                            <header class="entry-header<?php echo is_singular() ? ' el-title-area' : ''; ?>">
+                                <?php if ( is_singular() ) : ?>
+                                    <h1 class="entry-title el-page-title"><?php the_title(); ?></h1>
+                                <?php else : ?>
+                                    <h2 class="entry-title"><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
+                                <?php endif; ?>
 
-                            <?php if ( 'post' === get_post_type() ) : ?>
-                                <div class="entry-meta">
-                                    <span class="posted-on"><time datetime="<?php echo esc_attr( get_the_date( DATE_W3C ) ); ?>"><?php echo esc_html( get_the_date() ); ?></time></span>
-                                    <span class="byline">
-                                        <?php
-                                        /* translators: %s: post author name. */
-                                        printf( esc_html__( 'by %s', 'el-theme' ), esc_html( get_the_author() ) );
-                                        ?>
-                                    </span>
-                                </div>
-                            <?php endif; ?>
-                        </header>
+                                <?php if ( 'post' === get_post_type() ) : ?>
+                                    <div class="entry-meta">
+                                        <span class="posted-on"><time datetime="<?php echo esc_attr( get_the_date( DATE_W3C ) ); ?>"><?php echo esc_html( get_the_date() ); ?></time></span>
+                                        <span class="byline">
+                                            <?php
+                                            /* translators: %s: post author name. */
+                                            printf( esc_html__( 'by %s', 'el-theme' ), esc_html( get_the_author() ) );
+                                            ?>
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
+                            </header>
+                        <?php endif; ?>
 
                         <?php if ( is_singular() ) : ?>
                             <div class="entry-content">
