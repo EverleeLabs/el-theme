@@ -16,6 +16,9 @@ class FLBuilderModel {
     public static function is_builder_enabled( $post_id = null ): bool {}
 
     public static function is_builder_active(): bool {}
+
+    /** @param bool $cached */
+    public static function get_global_settings( $cached = true ): stdClass {}
 }
 
 class FLThemeBuilderLayoutData {

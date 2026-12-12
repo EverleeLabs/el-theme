@@ -102,6 +102,24 @@ function el_theme_is_builder_layout() {
 }
 
 /**
+ * Whether Beaver Builder's global settings hide the title of the current page.
+ *
+ * Follows Global Settings > General > Default Page Heading > Show, which
+ * applies to the "Page" post type only.
+ *
+ * @return bool
+ */
+function el_theme_hide_page_title() {
+    if ( ! is_page() || ! class_exists( 'FLBuilderModel' ) ) {
+        return false;
+    }
+
+    $settings = FLBuilderModel::get_global_settings();
+
+    return isset( $settings->show_default_heading ) && ! $settings->show_default_heading;
+}
+
+/**
  * Add a body class on Beaver Builder layouts.
  */
 add_filter( 'body_class', 'el_theme_body_classes' );
