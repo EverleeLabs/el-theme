@@ -7,9 +7,9 @@
  * latest GitHub release and its el-theme.zip asset so the normal
  * "Update available" notices and one-click updates work.
  *
- * Release checklist: bump `Version:` in style.css, then publish a GitHub
- * release whose tag matches that version (e.g. 1.1.0). The release workflow
- * attaches el-theme.zip automatically.
+ * To release: bump `Version:` in style.css in a PR and give it the "Release"
+ * label. Merging it publishes a GitHub release tagged with that version (e.g.
+ * 1.1.0), with el-theme.zip attached. PRs without the label don't release.
  *
  * @package EL_Theme
  */

@@ -1,37 +1,90 @@
-name: Create Release Zip
+name: Release
 
+# Merging a PR into main only publishes a release if the PR has the "Release"
+# label.  The release is tagged with the style.css Version, and covers
+# everything merged since the last one.  The label has to be on when the PR is
+# merged: adding it later does nothing.  PRs from forks can't publish, since
+# their token is read-only, so release those by hand or with the next PR.
+#
+# Releases published by hand on GitHub still work: they get the zip attached.
+# Run it manually to rebuild the zip for the latest release.
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, labeled, unlabeled, synchronize, reopened, closed]
   release:
     types: [published]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  # Before the merge: catch a labeled PR whose version was already released.
+  check-version:
+    name: Version is ready to release
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.state == 'open' && contains(github.event.pull_request.labels.*.name, 'Release') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check style.css version is newer than the latest release
+        run: .github/scripts/check-release-version.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   create-zip:
+    name: Publish release
+    if: ${{ github.event_name != 'pull_request' || (github.event.action == 'closed' && github.event.pull_request.merged && contains(github.event.pull_request.labels.*.name, 'Release')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    
+    # One merge at a time.  Releases published by hand get their own group, so a
+    # merge can't cancel one that's waiting for its zip.
+    concurrency:
+      group: release-${{ github.event.release.tag_name || github.event_name }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
     steps:
+      - name: Find the latest release
+        id: latest
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          TAG=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      # A merged PR: exactly what the merge put on main.  A manual run: the
+      # latest release's tag, as main may have changes that aren't released.
+      # A release published by hand: empty, which means its own tag.
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || steps.latest.outputs.tag }}
+
+      - name: Check style.css version is newer than the latest release
+        if: ${{ github.event_name == 'pull_request' }}
+        run: .github/scripts/check-release-version.sh
 
       - name: Get release tag
         id: get_tag
         run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            # For manual runs, get the latest release tag
-            TAG=$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)
-            echo "tag=$TAG" >> $GITHUB_OUTPUT
-          else
-            # For release events, use the release from the event
-            echo "tag=${{ github.event.release.tag_name }}" >> $GITHUB_OUTPUT
-          fi
+          case "$GITHUB_EVENT_NAME" in
+            # A labeled PR: the version it was merged with.
+            pull_request) TAG=$(grep -m1 -E '^Version:' style.css | awk '{print $2}' | tr -d '\r') ;;
+            # Manual runs: the latest release.
+            workflow_dispatch) TAG="$LATEST_TAG" ;;
+            *) TAG="$RELEASE_TAG" ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          LATEST_TAG: ${{ steps.latest.outputs.tag }}
 
       - name: Check style.css version matches tag
         run: |
-          TAG="${{ steps.get_tag.outputs.tag }}"
           TAG_VERSION="${TAG#v}"
           THEME_VERSION=$(grep -m1 -E '^Version:' style.css | awk '{print $2}' | tr -d '\r')
           if [ "$TAG_VERSION" != "$THEME_VERSION" ]; then
@@ -39,6 +92,8 @@ jobs:
             exit 1
           fi
           echo "Version $THEME_VERSION matches tag $TAG"
+        env:
+          TAG: ${{ steps.get_tag.outputs.tag }}
 
       - name: Create zip file
         run: |
@@ -70,10 +125,18 @@ jobs:
           # Clean up temporary directory
           rm -rf /tmp/el-theme-release
 
-      - name: Upload zip to release
-        run: |
-          gh release upload "${{ steps.get_tag.outputs.tag }}" el-theme.zip \
-            --repo "${{ github.repository }}" \
-            --clobber
+      # gh keeps the release a draft until the zip is uploaded, so sites never
+      # see one without it.  Actions doesn't start workflows for releases made
+      # with its own token, so this doesn't run the workflow a second time.
+      - name: Publish the release
+        if: ${{ github.event_name == 'pull_request' }}
+        run: gh release create "$TAG" el-theme.zip --target "$SHA" --title "$TAG" --generate-notes
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.get_tag.outputs.tag }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Upload zip to release
+        if: ${{ github.event_name != 'pull_request' }}
+        run: gh release upload "$TAG" el-theme.zip --clobber
+        env:
+          TAG: ${{ steps.get_tag.outputs.tag }}
