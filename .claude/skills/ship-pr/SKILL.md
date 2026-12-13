@@ -38,9 +38,23 @@ Sort the changed and untracked files into "this session's" and "leave alone", an
 - **The branch already has an open PR:** fine - the new commits go onto it, and step 5 updates its description if the scope grew.
 - **The branch started from another open PR's branch** (the commits from `git log origin/main..HEAD` include that PR's): it's stacked.  That's fine if it was meant to be - say so at the top of the PR body, as #4 does.  If it wasn't, ask.
 
-## 2. Bump the version, then commit, locally
+## 2. Release or not, then commit, locally
 
-Every PR here ships as a release, so a new PR bumps `Version:` in the `style.css` header - the only place the version lives (the release workflow checks the tag against it, and the updater reads it).  Minor for a new feature (1.2.0 -> 1.3.0), patch for fixes (1.1.0 -> 1.1.1).  If it's unclear which, or `style.css` already has someone else's uncommitted edits, ask.  On a branch whose open PR already bumped it, leave it.
+Merging a PR only publishes a release if the PR has the `Release` label.  Then the Release workflow tags the `style.css` Version, attaches the zip, and every site running the theme is offered the update.  Most PRs don't need it: their changes go out with the next PR that has the label.
+
+```bash
+gh release view --json tagName -q .tagName          # latest release
+git show origin/main:style.css | grep -m1 '^Version:'
+git log --oneline --first-parent <latest tag>..origin/main   # merged, not released yet (git fetch --tags first)
+```
+
+**Ask the user whether merging this PR should publish a release** (AskUserQuestion), and say what else would go out with it: whatever is merged but not released yet.  Recommend no when the change only touches files the zip leaves out (`.zipignore`, `.github`).  Don't ask when they've already said, in the arguments or earlier in the session, or when the branch's open PR already has the label.  Never add the label without a yes.
+
+- **No:** leave `Version:` alone.
+- **Yes:** the Version in the `style.css` header has to be newer than the latest release.  It's the only place the version lives: the workflow tags the release with it, and the updater compares against it.
+  - If main's Version is the latest release, bump it: minor if anything going out is a new feature (1.2.0 -> 1.3.0), patch if it's all fixes (1.1.0 -> 1.1.1).
+  - If main's Version is already newer than the latest release, it was bumped but never released.  Leave it, unless it was a patch bump and this PR adds a feature.
+  - If it's unclear which, or `style.css` already has someone else's uncommitted edits, ask.  On a branch whose open PR already bumped it, leave it.
 
 Commit before reviewing, so the review and the checks see exactly what will ship and nothing else in the tree.  Nothing is pushed until step 5.
 
@@ -50,7 +64,7 @@ Separate pieces of work get separate commits, in the order they make sense.
 
 Commit messages follow the repo's style - look at `git log origin/main --no-merges -5` if unsure:
 
-- Subject: a plain imperative sentence saying what changed for the people using the site or admin, under ~65 characters, with ` - v<version>` on the end of the commit that bumps the version.  No `feat:`-style prefixes.  ("Add Site Code screen for head, body and footer code - v1.3.0")
+- Subject: a plain imperative sentence saying what changed for the people using the site or admin, under ~65 characters, with ` - v<version>` on the end if the commit bumps the version.  No `feat:`-style prefixes.  ("Add Site Code screen for head, body and footer code - v1.3.0")
 - Body: short `- ` bullets, wrapped at ~72, saying what changed and why.  Mention a behavior change someone might not expect.
 - End with the attribution lines the session tells you to use, if any.
 
@@ -80,7 +94,7 @@ Fold the fixes into the commits: with one unpushed commit, stage the fixed files
 
 It checks HEAD, so only what's committed counts and the rest of the tree can't skew it.  It syntax-checks every PHP file with `php -l`, runs PHPCS (`phpcs.xml.dist`: WordPress-Extra, the theme's text domain and prefix, and PHPCompatibilityWP for PHP 7.4 and up) and PHPStan (`phpstan.neon.dist`), and compares the `style.css` Version with the commit the branch started from.  The theme passes PHPCS and PHPStan cleanly, so any problem they report is the change's.  It runs `composer install` first if `vendor/` is missing.
 
-- **Exit 0:** all clear.  If it notes the Version wasn't bumped and this is a new PR, go back to step 2.
+- **Exit 0:** all clear.  If the PR is getting the `Release` label, make sure the Version it prints is newer than the latest release; if not, go back to step 2.
 - **Exit 1:** PHP syntax errors, PHPCS or PHPStan problems, or the Version went down.  Fix them (`vendor/bin/phpcbf` fixes most formatting), fold the fix in as in step 3, and run it again.  Don't silence a finding with a `phpcs:ignore` or `@phpstan-ignore` unless it's wrong, and then say why in the PR.
 - **Exit 2:** the check itself broke (PHP or composer missing, git trouble).  Report it and stop.
 
@@ -99,25 +113,27 @@ git push -u origin <branch>
 The PR is read by the dev team.  If the session has a voice skill for dev-team writing (Jamie has `jamie-voice`), load it first.
 
 ```bash
-gh pr create --base main --title "<title>" --body-file -
+gh pr create --base main --title "<title>" --body-file -      # add --label Release if the user said yes in step 2
 ```
 
-The title is the version and the change in plain words: `v1.3.0: Site Code screen for head, body and footer code`.  The body follows the repo's PRs (see `gh pr view 4` for one):
+The title is the change in plain words, with the version in front only if the PR has the `Release` label: `v1.3.0: Site Code screen for head, body and footer code`.  PR titles become the release notes, so write them for the people who'll read those.  The body follows the repo's PRs (see `gh pr view 4` for one):
 
-- A **Summary** section: bullets on what changed, especially behavior changes on the front end or in the admin.
+- A **Summary** section: bullets on what changed, especially behavior changes on the front end or in the admin.  If it has the `Release` label, say that merging publishes the release, and what else goes out with it.
 - A **Notes for review** section, when there's something to say: security reasoning, anything the review flagged that was left on purpose, open questions.
 - A **Testing** section: the check results (syntax, PHPCS, PHPStan, and the smoke test if you ran it), and what was tried on a local site and how (WordPress and PHP version, Beaver Builder/Themer active or not).  Then a "Not tested:" line for what wasn't.  If nothing was tried in a browser, say so plainly.
 - End with the attribution line the session tells you to use for pull requests, if any.
 
-On an existing PR, push the commits and, if the scope grew, update the body with `gh pr edit --body-file -`.
+On an existing PR, push the commits and, if the scope grew, update the body with `gh pr edit --body-file -`.  If the user said yes to a release, add the label with `gh pr edit --add-label Release`.
 
-Never merge the PR, and never create a release or tag.
+With the label on, the Release workflow adds a "Version is ready to release" check, which fails if the Version isn't newer than the latest release.
+
+Never merge the PR, and never create a release or tag yourself.
 
 ## 6. Hand off
 
 Tell the user, briefly:
 
-- The PR link.
+- The PR link, and whether merging it will publish a release (and which version).
 - What shipped, and any changed files you left alone because they weren't this session's.
 - What the review found, one line each: what was wrong and whether it was fixed or left (and why).
 - What the checks showed, and what was or wasn't tried on a site.

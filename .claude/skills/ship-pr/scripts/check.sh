@@ -7,7 +7,7 @@
 #   2. Runs PHPCS (WordPress-Extra and PHPCompatibilityWP) and PHPStan on a
 #      clean checkout of HEAD, as the Checks workflow does.
 #   3. Compares the style.css Version at HEAD with the commit the branch
-#      started from, since each PR here ships as a release.
+#      started from.  Only PRs that will be released bump it.
 #
 # `php -l` uses the local PHP only.  The Checks workflow on the PR also lints
 # on every PHP version from the theme's minimum up, and runs
@@ -106,7 +106,7 @@ v_head="$(version HEAD)"
 [ -n "$v_head" ] || fail "no Version line in style.css at HEAD"
 
 if [ "$v_base" = "$v_head" ]; then
-  echo "Note: style.css is still at Version $v_head, the same as where the branch started.  PRs here normally bump it."
+  echo "Version: $v_head, not bumped.  That's right unless this PR is getting the Release label and $v_head is already released."
 elif [ "$(printf '%s\n%s\n' "$v_base" "$v_head" | sort -V | tail -1)" != "$v_head" ]; then
   problems=1
   echo "style.css Version went down: $v_base -> $v_head."
